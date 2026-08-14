@@ -1,9 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import { Localize } from '@deriv-com/translations';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import { LANGUAGE_LOCALES } from '@/lib/i18n';
+import { useAppTranslations } from '@/components/custom/i18n-provider';
+import { LanguageSwitcher } from '@/components/custom/language-switcher';
 import type { AuthState, DerivAccount } from '@deriv/core';
 
 interface HeaderProps {
@@ -18,15 +22,24 @@ interface HeaderProps {
   /** Logo source URL or data URL. When omitted, a placeholder badge is shown until
    *  the user provides a logo via the app builder (passed as a data URL via PREVIEW_BRANDING). */
   logoSrc?: string;
-  /** App name used to derive the fallback logo letter when no logoSrc is provided.
-   *  Falls back to NEXT_PUBLIC_DERIV_APP_NAME env var, then 'Deriv Trading'. */
+  /** App name used for the header text and the fallback logo letter when no logoSrc
+   *  is provided. Prefers the live preview / Customise name, then
+   *  NEXT_PUBLIC_DERIV_APP_NAME, then 'Deriv Trading'. */
   appName?: string;
+  /**
+   * When false, hide the name text next to the logo. Defaults to the
+   * NEXT_PUBLIC_DERIV_SHOW_APP_NAME env var (true when unset).
+   */
+  showAppName?: boolean;
   /** Optional controls rendered to the left of the login/logout button (e.g. a theme toggle). */
   actions?: React.ReactNode;
 }
 
-function formatBalance(balance: string): string {
-  return Number(balance).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function formatBalance(balance: string, locale: string): string {
+  return Number(balance).toLocaleString(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 function AccountLabel({ type }: { type: 'demo' | 'real' }) {
@@ -37,9 +50,23 @@ function AccountLabel({ type }: { type: 'demo' | 'real' }) {
         type === 'demo' ? 'text-orange-500' : 'text-emerald-600'
       )}
     >
-      {type === 'demo' ? 'Demo account' : 'Real account'}
+      {type === 'demo' ? (
+        <Localize i18n_default_text="Demo account" />
+      ) : (
+        <Localize i18n_default_text="Real account" />
+      )}
     </span>
   );
+}
+
+function resolveHeaderAppName(appName?: string): string {
+  const fromEnv = process.env.NEXT_PUBLIC_DERIV_APP_NAME?.trim();
+  return appName?.trim() || fromEnv || 'Deriv Trading';
+}
+
+function resolveShowAppName(showAppName?: boolean): boolean {
+  if (typeof showAppName === 'boolean') return showAppName;
+  return process.env.NEXT_PUBLIC_DERIV_SHOW_APP_NAME !== 'false';
 }
 
 export function Header({
@@ -52,13 +79,15 @@ export function Header({
   onSignUp,
   logoSrc,
   appName,
+  showAppName,
   actions,
 }: HeaderProps) {
+  const { currentLang, localize } = useAppTranslations();
+  const numberLocale = LANGUAGE_LOCALES[currentLang];
   const [logoError, setLogoError] = useState(false);
-  const logoLetter = (appName ?? process.env.NEXT_PUBLIC_DERIV_APP_NAME ?? 'Deriv Trading')
-    .trim()
-    .charAt(0)
-    .toUpperCase() || 'D';
+  const resolvedName = resolveHeaderAppName(appName);
+  const shouldShowName = resolveShowAppName(showAppName);
+  const logoLetter = resolvedName.charAt(0).toUpperCase() || 'D';
   const [accountSwitcherOpen, setAccountSwitcherOpen] = useState(false);
   const isAuthenticated = authState === 'authenticated';
   const isAuthenticating = authState === 'authenticating';
@@ -74,17 +103,20 @@ export function Header({
           // eslint-disable-next-line @next/next/no-img-element -- next/image is avoided here intentionally: it errors in the optimizer when /logo.png is absent locally; a plain img with onError gives the same silent fallback behaviour
           <img
             src={logoSrc}
-            alt="App Logo"
+            alt={localize('App Logo')}
             className="h-8 w-auto object-contain"
             onError={() => setLogoError(true)}
           />
         )}
-        <h1 className="text-lg font-semibold text-foreground hidden sm:block">
-          {process.env.NEXT_PUBLIC_DERIV_APP_NAME ?? 'Deriv Trading'}
-        </h1>
+        {shouldShowName && (
+          <h1 className="text-lg font-semibold text-foreground hidden sm:block">
+            {resolvedName}
+          </h1>
+        )}
       </div>
       <div className="flex items-center gap-3">
         {actions}
+        <LanguageSwitcher />
         {isAuthenticated && activeAccount && (
           <Popover open={accountSwitcherOpen} onOpenChange={setAccountSwitcherOpen}>
             <PopoverTrigger asChild>
@@ -92,7 +124,7 @@ export function Header({
                 <div className="text-left">
                   <AccountLabel type={activeAccount.account_type} />
                   <p className="text-base font-bold text-foreground">
-                    {formatBalance(activeAccount.balance)} {activeAccount.currency}
+                    {formatBalance(activeAccount.balance, numberLocale)} {activeAccount.currency}
                   </p>
                 </div>
                 <svg
@@ -109,7 +141,7 @@ export function Header({
                 </svg>
               </button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-64 p-2">
+            <PopoverContent align="end" className="z-[100] w-64 p-2">
               <div className="space-y-1">
                 {accounts.map((account) => (
                   <button
@@ -127,7 +159,7 @@ export function Header({
                   >
                     <AccountLabel type={account.account_type} />
                     <p className="text-base font-bold text-foreground">
-                      {formatBalance(account.balance)} {account.currency}
+                      {formatBalance(account.balance, numberLocale)} {account.currency}
                     </p>
                   </button>
                 ))}
@@ -136,17 +168,21 @@ export function Header({
           </Popover>
         )}
         {isAuthenticated ? (
-          <Button variant="destructive" onClick={onLogout}>
-            Logout
+          <Button variant="outline" onClick={onLogout}>
+            <Localize i18n_default_text="Log out" />
           </Button>
         ) : (
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={onLogin} disabled={isAuthenticating}>
-              {isAuthenticating ? 'Logging in...' : 'Log in'}
+              {isAuthenticating ? (
+                <Localize i18n_default_text="Logging in..." />
+              ) : (
+                <Localize i18n_default_text="Log in" />
+              )}
             </Button>
             {onSignUp && (
               <Button size="sm" onClick={onSignUp} disabled={isAuthenticating}>
-                Sign up
+                <Localize i18n_default_text="Sign up" />
               </Button>
             )}
           </div>

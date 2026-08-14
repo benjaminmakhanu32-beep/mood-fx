@@ -2,30 +2,35 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useDigitsTrading } from '../../hooks/use-digits-trading';
+import { Localize } from '@deriv-com/translations';
+import { useAccumulatorTrading } from '../../hooks/use-accumulator-trading';
 import { useDerivWSContext } from '@/components/custom/deriv-ws-provider';
 import { useLogoSrc } from '@/components/custom/logo-src-provider';
 import { Header } from '@/components/custom/header';
 import { ThemeToggle } from '@/components/custom/theme-toggle';
 import { Footer } from '@/components/custom/footer';
+import { useAppTranslations } from '@/components/custom/i18n-provider';
 import Link from 'next/link';
 import { PositionsTable } from '@/components/custom/positions-table';
 
-const DIGIT_CONTRACT_LABELS: Record<string, string> = {
-  DIGITMATCH: 'Digit Match',
-  DIGITDIFF: 'Digit Differs',
-  DIGITOVER: 'Digit Over',
-  DIGITUNDER: 'Digit Under',
-  DIGITEVEN: 'Digit Even',
-  DIGITODD: 'Digit Odd',
-};
+const ACCUMULATOR_CONTRACT_TYPES = ['ACCU'] as const;
+
+function getAccumulatorContractLabels(
+  localize: (text: string) => string
+): Record<string, string> {
+  return {
+    ACCU: localize('Accumulator'),
+  };
+}
 
 export default function ReportsPage() {
   const logoSrc = useLogoSrc();
   const router = useRouter();
+  const { localize } = useAppTranslations();
+  const contractTypeLabels = getAccumulatorContractLabels(localize);
   const { ws, isConnected, isExhausted, auth } = useDerivWSContext();
   const { authState, accounts, activeAccount, login, signUp, logout, switchAccount } = auth;
-  const trading = useDigitsTrading({ ws, isConnected, isExhausted, isAuthenticated: !!auth.wsUrl, onAuthWSFailed: logout });
+  const trading = useAccumulatorTrading({ ws, isConnected, isExhausted, isAuthenticated: !!auth.wsUrl, onAuthWSFailed: logout });
 
   useEffect(() => {
     if (authState === 'unauthenticated' || authState === 'error') {
@@ -61,16 +66,22 @@ export default function ReportsPage() {
       <div className="flex-1 w-full max-w-7xl mx-auto px-3 py-4 sm:px-4 sm:py-6 pb-14">
         <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-4">
           <span className="text-base leading-none">←</span>
-          <span>Back</span>
+          <span>
+            <Localize i18n_default_text="Back" />
+          </span>
         </Link>
         <PositionsTable
-          openPositions={trading.openPositions.filter(p => Object.keys(DIGIT_CONTRACT_LABELS).includes(p.contract_type))}
-          closedPositions={trading.closedPositions.filter(p => Object.keys(DIGIT_CONTRACT_LABELS).includes(p.contract_type))}
+          openPositions={trading.openPositions.filter(p =>
+            (ACCUMULATOR_CONTRACT_TYPES as readonly string[]).includes(p.contract_type)
+          )}
+          closedPositions={trading.closedPositions.filter(p =>
+            (ACCUMULATOR_CONTRACT_TYPES as readonly string[]).includes(p.contract_type)
+          )}
           onSell={trading.sellContract}
           sellingId={trading.sellingId}
           sellError={trading.sellError}
           onClearSellError={trading.clearSellError}
-          contractTypeLabels={DIGIT_CONTRACT_LABELS}
+          contractTypeLabels={contractTypeLabels}
           className="mt-0"
         />
       </div>
